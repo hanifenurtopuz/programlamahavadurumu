@@ -39,7 +39,7 @@
 
   .arama { display: flex; gap: 8px; margin-bottom: 28px; }
 
-  input {
+  input[type="text"] {
     flex: 1;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -50,7 +50,7 @@
     outline: none;
   }
 
-  input:focus { border-color: #4da3ff; }
+  input[type="text"]:focus { border-color: #4da3ff; }
 
   button {
     background: #2f7fe0;
@@ -61,6 +61,7 @@
     font-size: 0.95rem;
     font-weight: 600;
     cursor: pointer;
+    transition: background 0.2s;
   }
 
   button:hover { background: #2569bd; }
@@ -91,7 +92,68 @@
 
   .mesaj { color: #9fb6d0; font-size: 0.95rem; }
   .hata { color: #ff8f8f; font-size: 0.95rem; }
-  .gizli { display: none; }
+  .gizli { display: none !important; }
+
+  .yukleme-bolumu {
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .drop-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 112px;
+    border: 2px dashed rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.05);
+    padding: 20px;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+  }
+
+  .drop-zone:hover, .drop-zone.aktif {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+  }
+
+  .drop-zone.yukleniyor {
+    opacity: 0.65;
+    pointer-events: none;
+  }
+
+  .arti-buton {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #2f7fe0;
+    color: #fff;
+    font-size: 26px;
+    font-weight: 300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    box-shadow: 0 4px 12px rgba(47, 127, 224, 0.35);
+    transition: transform 0.2s ease;
+  }
+
+  .drop-zone:hover .arti-buton { transform: scale(1.08); }
+  .drop-yazi { font-size: 0.88rem; color: #9fb6d0; }
+
+  #uploadMsg {
+    margin-top: 10px;
+    font-size: 0.82rem;
+    color: #7dd3fc;
+    text-align: center;
+    word-break: break-all;
+  }
+
+  #uploadMsg a { color: #38bdf8; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -101,7 +163,7 @@
 
   <div class="arama">
     <input id="sehirGirdi" type="text" placeholder="Şehir adı giriniz" value="İstanbul">
-    <button id="araButon">Ara</button>
+    <button id="araButon" type="button">Ara</button>
   </div>
 
   <p id="mesaj" class="mesaj">Veri yükleniyor…</p>
@@ -122,46 +184,49 @@
       </div>
     </div>
   </section>
+
+  <div class="yukleme-bolumu">
+    <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Görsel yükle">
+      <div class="arti-buton">+</div>
+      <span class="drop-yazi">Cloudinary'ye yüklemek için tıkla veya sürükle</span>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+    </div>
+    <p id="uploadMsg"></p>
+  </div>
 </main>
 
 <script>
-  // WMO hava durumu kodlarının Türkçe karşılıkları
+  const CLOUD_NAME = "agauyy7w";
+  const UPLOAD_PRESET = "agauyy7w";
+
   const HAVA_KODLARI = {
-    0: "Açık",
-    1: "Az bulutlu",
-    2: "Parçalı bulutlu",
-    3: "Kapalı",
-    45: "Sisli",
-    48: "Kırağılı sis",
-    51: "Hafif çiseleme",
-    53: "Çiseleme",
-    55: "Yoğun çiseleme",
-    61: "Hafif yağmur",
-    63: "Yağmurlu",
-    65: "Şiddetli yağmur",
-    71: "Hafif kar",
-    73: "Kar yağışlı",
-    75: "Yoğun kar",
-    80: "Sağanak",
-    81: "Kuvvetli sağanak",
-    82: "Çok kuvvetli sağanak",
-    95: "Gök gürültülü fırtına"
+    0: "Açık", 1: "Az bulutlu", 2: "Parçalı bulutlu", 3: "Kapalı",
+    45: "Sisli", 48: "Kırağılı sis", 51: "Hafif çiseleme", 53: "Çiseleme",
+    55: "Yoğun çiseleme", 61: "Hafif yağmur", 63: "Yağmurlu", 65: "Şiddetli yağmur",
+    71: "Hafif kar", 73: "Kar yağışlı", 75: "Yoğun kar", 80: "Sağanak",
+    81: "Kuvvetli sağanak", 82: "Çok kuvvetli sağanak", 95: "Gök gürültülü fırtına"
   };
 
-  const girdi    = document.getElementById("sehirGirdi");
-  const buton    = document.getElementById("araButon");
-  const mesaj    = document.getElementById("mesaj");
-  const sonuc    = document.getElementById("sonuc");
+  const girdi = document.getElementById("sehirGirdi");
+  const buton = document.getElementById("araButon");
+  const mesaj = document.getElementById("mesaj");
+  const sonuc = document.getElementById("sonuc");
 
-  // 1. Aşama: şehir adından koordinat elde edilir
+  async function fetchZamanAsimli(url, options = {}, ms = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function koordinatBul(sehir) {
-    const url = "https://geocoding-api.open-meteo.com/v1/search"
-              + "?name=" + encodeURIComponent(sehir)
-              + "&count=1&language=tr&format=json";
-
-    const yanit = await fetch(url);
+    const url = "https://geocoding-api.open-meteo.com/v1/search?name="
+              + encodeURIComponent(sehir) + "&count=1&language=tr&format=json";
+    const yanit = await fetchZamanAsimli(url);
     if (!yanit.ok) throw new Error("Konum servisine ulaşılamadı.");
-
     const veri = await yanit.json();
     if (!veri.results || veri.results.length === 0) {
       throw new Error("Şehir bulunamadı. Yazımı kontrol ediniz.");
@@ -169,47 +234,29 @@
     return veri.results[0];
   }
 
-  // 2. Aşama: koordinatlardan hava durumu verisi çekilir
   async function havaDurumuGetir(enlem, boylam) {
-    const url = "https://api.open-meteo.com/v1/forecast"
-              + "?latitude=" + enlem
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + enlem
               + "&longitude=" + boylam
-              + "&current=temperature_2m,relative_humidity_2m,"
-              + "wind_speed_10m,weather_code"
-              + "&timezone=auto";
-
-    const yanit = await fetch(url);
+              + "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto";
+    const yanit = await fetchZamanAsimli(url);
     if (!yanit.ok) throw new Error("Hava durumu servisine ulaşılamadı.");
-
     const veri = await yanit.json();
     return veri.current;
   }
 
-  // Veriyi arayüze yazar
   function ekranaYaz(konum, hava) {
     document.getElementById("sehirAdi").textContent =
       konum.name + (konum.country ? ", " + konum.country : "");
-
-    document.getElementById("sicaklik").textContent =
-      Math.round(hava.temperature_2m) + "°";
-
-    document.getElementById("durum").textContent =
-      HAVA_KODLARI[hava.weather_code] || "Bilinmiyor";
-
-    document.getElementById("nem").textContent =
-      hava.relative_humidity_2m + "%";
-
-    document.getElementById("ruzgar").textContent =
-      Math.round(hava.wind_speed_10m) + " km/sa";
-
+    document.getElementById("sicaklik").textContent = Math.round(hava.temperature_2m) + "°";
+    document.getElementById("durum").textContent = HAVA_KODLARI[hava.weather_code] || "Bilinmiyor";
+    document.getElementById("nem").textContent = hava.relative_humidity_2m + "%";
+    document.getElementById("ruzgar").textContent = Math.round(hava.wind_speed_10m) + " km/sa";
     mesaj.classList.add("gizli");
     sonuc.classList.remove("gizli");
   }
 
-  // Akışı yöneten ana fonksiyon
   async function sorgula() {
     const sehir = girdi.value.trim();
-
     if (sehir === "") {
       mesaj.textContent = "Lütfen bir şehir adı giriniz.";
       mesaj.className = "hata";
@@ -217,38 +264,94 @@
       sonuc.classList.add("gizli");
       return;
     }
-
     buton.disabled = true;
     sonuc.classList.add("gizli");
     mesaj.className = "mesaj";
     mesaj.textContent = "Veri yükleniyor…";
     mesaj.classList.remove("gizli");
-
     try {
       const konum = await koordinatBul(sehir);
-      const hava  = await havaDurumuGetir(konum.latitude, konum.longitude);
+      const hava = await havaDurumuGetir(konum.latitude, konum.longitude);
       ekranaYaz(konum, hava);
     } catch (hata) {
-      mesaj.textContent = hata.message;
+      mesaj.textContent = hata.name === "AbortError"
+        ? "İstek zaman aşımına uğradı. Tekrar deneyin."
+        : hata.message;
       mesaj.className = "hata";
+      mesaj.classList.remove("gizli");
     } finally {
       buton.disabled = false;
     }
   }
 
   buton.addEventListener("click", sorgula);
-  girdi.addEventListener("keydown", function (olay) {
-    if (olay.key === "Enter") sorgula();
+  girdi.addEventListener("keydown", (olay) => { if (olay.key === "Enter") sorgula(); });
+
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("fileInput");
+  const uploadMsg = document.getElementById("uploadMsg");
+
+  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileInput.click();
+    }
   });
 
-  // Sayfa açıldığında varsayılan şehir sorgulanır
+  fileInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      cloudinaryYukle(e.target.files[0]);
+    }
+  });
+
+  dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("aktif"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("aktif"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("aktif");
+    if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+      cloudinaryYukle(e.dataTransfer.files[0]);
+    }
+  });
+
+  async function cloudinaryYukle(dosya) {
+    if (!dosya.type || !dosya.type.startsWith("image/")) {
+      uploadMsg.style.color = "#ff8f8f";
+      uploadMsg.textContent = "Lütfen sadece görsel dosyası seçin.";
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", dosya);
+    formData.append("upload_preset", UPLOAD_PRESET);
+
+    dropZone.classList.add("yukleniyor");
+    uploadMsg.style.color = "#7dd3fc";
+    uploadMsg.textContent = "Cloudinary'ye yükleniyor…";
+
+    try {
+      const yanit = await fetchZamanAsimli(
+        `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,
+        { method: "POST", body: formData },
+        20000
+      );
+      const veri = await yanit.json();
+      if (!yanit.ok) throw new Error(veri.error?.message || "Yükleme başarısız.");
+
+      uploadMsg.style.color = "#7dd3fc";
+      uploadMsg.innerHTML = `Yüklendi: <a href="${veri.secure_url}" target="_blank" rel="noopener">${veri.secure_url}</a>`;
+    } catch (err) {
+      uploadMsg.style.color = "#ff8f8f";
+      uploadMsg.textContent = "Hata: " + (err.name === "AbortError" ? "Yükleme zaman aşımına uğradı." : err.message);
+    } finally {
+      dropZone.classList.remove("yukleniyor");
+      fileInput.value = "";
+    }
+  }
+
   sorgula();
 </script>
 
 </body>
 </html>
-<div id="dropZone" style="border: 2px dashed #38bdf8; padding: 20px; border-radius: 12px; text-align: center; cursor: pointer;">
-  Fotoğrafı buraya sürükle veya tıkla
-  <input type="file" id="fileInput" accept="image/*" hidden />
-</div>
-<p id="uploadMsg"></p>
